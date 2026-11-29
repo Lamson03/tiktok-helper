@@ -51,59 +51,80 @@ class TikTokAccessibilityService : AccessibilityService() {
             return
         }
 
-        // Langkah 1: Klik tombol '+' (Create) di halaman utama TikTok
+        val dm = resources.displayMetrics
+        val w = dm.widthPixels.toFloat()
+        val h = dm.heightPixels.toFloat()
+
+        // Cek apakah layar sudah berada di mode Kamera (ada teks PHOTO / TEXT / All effects)
+        val alreadyInCamera = findNodeByDescriptionOrText(
+            rootInActiveWindow,
+            listOf("PHOTO", "TEXT", "All effects", "Add sound")
+        ) != null
+
+        val delayBeforeGallery = if (alreadyInCamera) {
+            800L
+        } else {
+            // Jika masih di Beranda/Profil, klik tombol '+' tengah bawah terlebih dahulu
+            handler.postDelayed({
+                val createNode = findNodeByDescriptionOrText(rootInActiveWindow, listOf("Create", "Buat", "+"))
+                if (createNode != null) {
+                    performNodeClick(createNode)
+                } else {
+                    tapScreen(w * 0.50f, h * 0.94f)
+                }
+            }, 600L)
+            2600L
+        }
+
+        // Langkah 2: Klik ikon kotak Galeri di pojok kiri bawah layar kamera
         handler.postDelayed({
-            val root = rootInActiveWindow
-            val createNode = findNodeByDescriptionOrText(root, listOf("Create", "Buat", "+"))
-            if (createNode != null) {
-                performNodeClick(createNode)
+            val uploadNode = findNodeByDescriptionOrText(rootInActiveWindow, listOf("Upload", "Unggah", "Album", "Gallery"))
+            if (uploadNode != null) {
+                performNodeClick(uploadNode)
             } else {
-                // Fallback tap bagian tengah bawah (posisi tombol + TikTok)
-                val dm = resources.displayMetrics
-                tapScreen(dm.widthPixels * 0.5f, dm.heightPixels * 0.94f)
+                // Koordinat tepat kotak thumbnail foto di pojok kiri bawah (sebelah kiri All effects)
+                tapScreen(w * 0.13f, h * 0.90f)
             }
 
-            // Langkah 2: Klik 'Upload' / 'Unggah' di layar kamera TikTok
+            // Langkah 3: Pilih foto paling atas kiri (terbaru di galeri)
             handler.postDelayed({
-                val uploadNode = findNodeByDescriptionOrText(rootInActiveWindow, listOf("Upload", "Unggah"))
-                if (uploadNode != null) {
-                    performNodeClick(uploadNode)
-                } else {
-                    val dm = resources.displayMetrics
-                    tapScreen(dm.widthPixels * 0.82f, dm.heightPixels * 0.85f)
-                }
+                tapScreen(w * 0.18f, h * 0.25f)
 
-                // Langkah 3: Pilih foto paling atas (terbaru di galeri)
+                // Langkah 4: Klik 'Next' / 'Berikutnya' pertama
                 handler.postDelayed({
-                    val dm = resources.displayMetrics
-                    tapScreen(dm.widthPixels * 0.18f, dm.heightPixels * 0.26f)
+                    val nextNode = findNodeByDescriptionOrText(rootInActiveWindow, listOf("Next", "Berikutnya"))
+                    if (nextNode != null) {
+                        performNodeClick(nextNode)
+                    } else {
+                        tapScreen(w * 0.85f, h * 0.93f)
+                    }
 
-                    // Langkah 4: Klik 'Next' / 'Berikutnya'
+                    // Langkah 5: Klik 'Next' / 'Berikutnya' kedua menuju halaman Caption & Post
                     handler.postDelayed({
-                        val nextNode = findNodeByDescriptionOrText(rootInActiveWindow, listOf("Next", "Berikutnya"))
-                        if (nextNode != null) performNodeClick(nextNode)
+                        val nextNode2 = findNodeByDescriptionOrText(rootInActiveWindow, listOf("Next", "Berikutnya"))
+                        if (nextNode2 != null) {
+                            performNodeClick(nextNode2)
+                        }
 
-                        // Langkah 5: Klik 'Next' kedua menuju halaman Caption & Post
+                        // Langkah 6: Isi Caption ke kotak deskripsi & klik Post
                         handler.postDelayed({
-                            val nextNode2 = findNodeByDescriptionOrText(rootInActiveWindow, listOf("Next", "Berikutnya"))
-                            if (nextNode2 != null) performNodeClick(nextNode2)
+                            fillCaptionNode(rootInActiveWindow, job.caption)
 
-                            // Langkah 6: Tempel Caption ke EditText & Klik Post
                             handler.postDelayed({
-                                fillCaptionNode(rootInActiveWindow, job.caption)
-
-                                handler.postDelayed({
-                                    val postNode = findNodeByDescriptionOrText(rootInActiveWindow, listOf("Post", "Posting"))
-                                    if (postNode != null) performNodeClick(postNode)
-                                    isAutomating = false
-                                    onComplete(true)
-                                }, randomDelay(1500, 2200))
-                            }, randomDelay(2200, 3000))
-                        }, randomDelay(2000, 2800))
-                    }, randomDelay(1800, 2500))
-                }, randomDelay(2000, 2700))
-            }, randomDelay(2000, 2800))
-        }, randomDelay(800, 1200))
+                                val postNode = findNodeByDescriptionOrText(rootInActiveWindow, listOf("Post", "Posting"))
+                                if (postNode != null) {
+                                    performNodeClick(postNode)
+                                } else {
+                                    tapScreen(w * 0.78f, h * 0.93f)
+                                }
+                                isAutomating = false
+                                onComplete(true)
+                            }, randomDelay(1500, 2200))
+                        }, randomDelay(2200, 3000))
+                    }, randomDelay(2000, 2800))
+                }, randomDelay(1800, 2500))
+            }, randomDelay(2000, 2700))
+        }, delayBeforeGallery)
     }
 
     private fun randomDelay(min: Long, max: Long): Long = min + Random.nextLong(max - min)
